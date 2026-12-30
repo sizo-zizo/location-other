@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1220">
+  <title>LOTAC — Live Location</title>
+  <link rel="preconnect" href="https://unpkg.com">
+  <link rel="preconnect" href="https://tile.openstreetmap.org">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg:#080e19; --panel:#101a2a; --panel2:#142238; --line:#22334b;
+      --text:#edf4ff; --muted:#91a4bd; --cyan:#53d8e8; --blue:#638cff;
+      --green:#42d6a4; --red:#ff7185; --shadow:0 18px 55px #0005;
+    }
+    * { box-sizing:border-box; }
+    body {
+      margin:0; min-height:100vh; color:var(--text);
+      background:radial-gradient(900px 500px at 80% -10%, #18375a 0%, transparent 60%),var(--bg);
+      font:14px/1.5 Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif;
+    }
+    button { font:inherit; cursor:pointer; }
+    .shell { max-width:1500px; margin:auto; padding:24px clamp(14px,3vw,42px) 36px; }
+    .topbar { display:flex; align-items:center; justify-content:space-between; gap:18px; margin-bottom:22px; }
+    .brand { display:flex; align-items:center; gap:12px; }
+    .brandmark {
+      width:44px;height:44px;border-radius:14px;display:grid;place-items:center;
+      color:#07121d;font-size:22px;font-weight:900;
+      background:linear-gradient(135deg,var(--cyan),#7d9cff);box-shadow:0 8px 28px #53d8e833;
+    }
+    .brand h1 { margin:0; letter-spacing:.16em; font-size:19px; }
+    .brand p { margin:1px 0 0; color:var(--muted); font-size:11px; letter-spacing:.08em; }
+    .top-right { display:flex; align-items:center; gap:10px; }
+    .status { display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:#0d1726;padding:9px 13px;border-radius:999px;color:var(--muted);font-size:12px; }
+    .dot { width:8px;height:8px;border-radius:50%;background:#78889d;box-shadow:0 0 0 4px #78889d1c; }
+    .status.live { color:#baf8e4;border-color:#2c8069;background:#0d2b2a; }
+    .status.live .dot { background:var(--green);box-shadow:0 0 0 4px #42d6a42b; }
+    .button { border:1px solid var(--line);border-radius:12px;padding:10px 15px;color:var(--text);background:#17263b;font-weight:650;transition:.2s; }
+    .button:hover { transform:translateY(-1px);border-color:#54708f; }
+    .button.primary { color:#06151e;border:0;background:linear-gradient(135deg,var(--cyan),#80a7ff);box-shadow:0 8px 24px #53d8e82b; }
+    .button.stop { color:#fff;background:#632638;border-color:#9a3e57; }
+    .button:disabled { opacity:.45;cursor:not-allowed;transform:none; }
+    .intro { display:flex;justify-content:space-between;align-items:end;gap:18px;margin:10px 0 18px; }
+    .intro h2 { font-size:clamp(23px,3vw,32px);letter-spacing:-.04em;margin:0 0 5px; }
+    .intro p { color:var(--muted);margin:0; }
+    .privacy { color:#9db3cd;font-size:12px;text-align:right;max-width:360px; }
+    .metrics { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin-bottom:14px; }
+    .metric,.panel { background:linear-gradient(145deg,#132138,#0e1929);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow); }
+    .metric { padding:16px 17px;min-height:112px; }
+    .metric-top { display:flex;align-items:center;justify-content:space-between;color:var(--muted);font-size:12px; }
+    .metric-icon { width:28px;height:28px;display:grid;place-items:center;border-radius:9px;background:#203652;color:var(--cyan);font-size:14px; }
+    .metric strong { display:block;font-size:clamp(19px,2.2vw,26px);letter-spacing:-.04em;margin-top:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
+    .metric small { color:var(--muted);font-size:11px; }
+    .main-grid { display:grid;grid-template-columns:minmax(0,1.7fr) minmax(290px,.8fr);gap:14px;align-items:stretch; }
+    .map-panel { overflow:hidden; }
+    .panel-head { display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 18px;border-bottom:1px solid var(--line); }
+    .panel-head h3 { margin:0;font-size:14px;letter-spacing:.01em; }
+    .panel-head p { margin:2px 0 0;color:var(--muted);font-size:11px; }
+    .map-actions { display:flex;gap:7px; }
+    .mini { padding:7px 10px;border-radius:9px;font-size:11px; }
+    #map { width:100%;height:clamp(340px,53vh,590px);background:#0d1928; }
+    .side { display:flex;flex-direction:column;gap:14px; }
+    .side .panel { overflow:hidden; }
+    .info-body { padding:16px 18px; }
+    .notice { border:1px solid #2a4961;background:#10273a;border-radius:12px;padding:12px;color:#b8d5e9;font-size:12px; }
+    .notice strong { color:#e7f7ff;display:block;margin-bottom:3px; }
+    .coord-line { display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #203149; }
+    .coord-line:last-child { border:0; }
+    .coord-line span { color:var(--muted);font-size:12px; }
+    .coord-line b { font-size:12px;font-weight:650;text-align:right;overflow-wrap:anywhere; }
+    .history { max-height:260px;overflow:auto; }
+    .history-item { display:grid;grid-template-columns:9px minmax(0,1fr);gap:10px;padding:11px 18px;border-bottom:1px solid #1d2d43; }
+    .history-item:last-child { border:0; }
+    .history-dot { width:8px;height:8px;border-radius:50%;background:var(--cyan);margin-top:6px;box-shadow:0 0 0 4px #53d8e81b; }
+    .history-item b { display:block;font-size:12px; }
+    .history-item small { color:var(--muted);font-size:11px; }
+    .empty { color:var(--muted);font-size:12px;padding:18px; }
+    .bottom { display:flex;justify-content:space-between;gap:16px;align-items:center;margin-top:15px;color:#71849d;font-size:11px; }
+    .bottom a { color:#91b8e8;text-decoration:none; }
+    .leaflet-container { font-family:inherit; }
+    .leaflet-control-attribution { font-size:9px!important; }
+    .leaflet-popup-content-wrapper,.leaflet-popup-tip { background:#12233a;color:#edf4ff; }
+    .leaflet-control-zoom a { background:#13243a!important;color:#eaf4ff!important;border-color:#2a3d57!important; }
+    @media(max-width:900px) { .metrics{grid-template-columns:repeat(2,minmax(0,1fr));}.main-grid{grid-template-columns:1fr}.side{display:grid;grid-template-columns:1fr 1fr}.history-panel{grid-column:1/-1} }
+    @media(max-width:600px) { .shell{padding:15px 12px 25px}.topbar{align-items:flex-start}.top-right{flex-direction:column;align-items:flex-end}.intro{display:block}.privacy{text-align:left;margin-top:10px}.metrics{gap:9px}.metric{padding:13px;min-height:100px}.side{display:flex}.panel-head{padding:13px}.map-actions .mini{padding:7px}.bottom{display:block}.bottom span{display:block;margin-top:5px}#map{height:390px} }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brandmark">L</div>
+        <div><h1>LOTAC</h1><p>LIVE LOCATION CONSOLE</p></div>
+      </div>
+      <div class="top-right">
+        <div class="status" id="status"><i class="dot"></i><span id="statusText">Not tracking</span></div>
+        <button class="button primary" id="startBtn">Start tracking</button>
+        <button class="button stop" id="stopBtn" hidden>Stop</button>
+      </div>
+    </header>
+
+    <section class="intro">
+      <div><h2>Your location, live.</h2><p>View your device's GPS position and the route recorded during this session.</p></div>
+      <div class="privacy">Private by design · Location is requested only after you press Start · No account or server required</div>
+    </section>
+
+    <section class="metrics" aria-label="Live location details">
+      <article class="metric"><div class="metric-top"><span>LATITUDE</span><i class="metric-icon">⌖</i></div><strong id="lat">—</strong><small>North / South</small></article>
+      <article class="metric"><div class="metric-top"><span>LONGITUDE</span><i class="metric-icon">◎</i></div><strong id="lon">—</strong><small>East / West</small></article>
+      <article class="metric"><div class="metric-top"><span>ACCURACY</span><i class="metric-icon">◉</i></div><strong id="accuracy">—</strong><small>Estimated GPS accuracy</small></article>
+      <article class="metric"><div class="metric-top"><span>SPEED</span><i class="metric-icon">↗</i></div><strong id="speed">—</strong><small>Reported by device GPS</small></article>
+    </section>
+
+    <section class="main-grid">
+      <article class="panel map-panel">
+        <div class="panel-head">
+          <div><h3>Live map</h3><p id="mapHint">Press “Start tracking” and allow location access.</p></div>
+          <div class="map-actions">
+            <button class="button mini" id="centerBtn">Center</button>
+            <button class="button mini" id="copyBtn">Copy coordinates</button>
+          </div>
+        </div>
+        <div id="map" role="region" aria-label="Map showing your current location"></div>
+      </article>
+
+      <aside class="side">
+        <article class="panel">
+          <div class="panel-head"><div><h3>Session details</h3><p>Current browser session</p></div></div>
+          <div class="info-body">
+            <div class="notice"><strong>Consent & privacy</strong>LOTAC reads this browser/device location only after you grant permission. It does not locate a phone by number or track another person remotely.</div>
+            <div style="height:10px"></div>
+            <div class="coord-line"><span>Tracking</span><b id="trackingValue">Stopped</b></div>
+            <div class="coord-line"><span>GPS updates</span><b id="updateCount">0</b></div>
+            <div class="coord-line"><span>Last update</span><b id="lastUpdate">—</b></div>
+            <div class="coord-line"><span>Heading</span><b id="heading">—</b></div>
+            <div class="coord-line"><span>Altitude</span><b id="altitude">—</b></div>
+          </div>
+        </article>
+
+        <article class="panel history-panel">
+          <div class="panel-head">
+            <div><h3>Location history</h3><p id="historyCount">No points recorded</p></div>
+            <div class="map-actions">
+              <button class="button mini" id="csvBtn" disabled>CSV</button>
+              <button class="button mini" id="gpxBtn" disabled>GPX</button>
+            </div>
+          </div>
+          <div class="history" id="history"><div class="empty">Your route points will appear here after tracking starts.</div></div>
+        </article>
+      </aside>
+    </section>
+
+    <footer class="bottom">
+      <span>LOTAC · Browser GPS prototype · Your location history stays in this page until you close or refresh it.</span>
+      <span>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a></span>
+    </footer>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById(id);
+      const startBtn = $('startBtn'), stopBtn = $('stopBtn');
+      let map, marker, path, watchId = null, points = [], latest = null;
+
+      function setStatus(live, message) {
+        $('status').classList.toggle('live', live);
+        $('statusText').textContent = message;
+        $('trackingValue').textContent = live ? 'Active' : 'Stopped';
+        startBtn.hidden = live;
+        stopBtn.hidden = !live;
+      }
+
+      function initMap() {
+        if (!window.L) {
+          $('mapHint').textContent = 'Map library could not load. Location values can still be shown when available.';
+          $('map').innerHTML = '<div style="padding:25px;color:#c4d4e8">Map unavailable — check your internet connection. GPS tracking can still work.</div>';
+          return;
+        }
+        map = L.map('map', { zoomControl: true }).setView([20, 0], 2);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'
+        }).addTo(map);
+        path = L.polyline([], { color:'#25c9dc', weight:4, opacity:.9, lineCap:'round' }).addTo(map);
+      }
+
+      function fmt(value, digits=6) { return Number.isFinite(value) ? value.toFixed(digits) : '—'; }
+      function timeText(date) { return date.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'}); }
+
+      function renderPosition(position) {
+        const c = position.coords;
+        const point = {
+          lat:c.latitude, lon:c.longitude, accuracy:c.accuracy,
+          speed:c.speed, heading:c.heading, altitude:c.altitude,
+          time:new Date(position.timestamp || Date.now())
+        };
+        latest = point;
+
+        // Send this device's permitted GPS update to the local LOTAC Node.js server.
+        fetch('/api/location', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            latitude: point.lat,
+            longitude: point.lon,
+            accuracy: point.accuracy,
+            speedKmh: Number.isFinite(point.speed) && point.speed >= 0
+              ? Number((point.speed * 3.6).toFixed(1)) : null,
+            timestamp: point.time.toISOString()
+          })
+        }).catch((error) => console.warn('Could not send GPS update to LOTAC terminal:', error));
+
+        points.push(point);
+        $('lat').textContent = fmt(point.lat);
+        $('lon').textContent = fmt(point.lon);
+        $('accuracy').textContent = Number.isFinite(point.accuracy) ? `± ${Math.round(point.accuracy)} m` : '—';
+        $('speed').textContent = Number.isFinite(point.speed) && point.speed >= 0 ? `${(point.speed * 3.6).toFixed(1)} km/h` : '—';
+        $('heading').textContent = Number.isFinite(point.heading) ? `${Math.round(point.heading)}°` : '—';
+        $('altitude').textContent = Number.isFinite(point.altitude) ? `${Math.round(point.altitude)} m` : '—';
+        $('lastUpdate').textContent = timeText(point.time);
+        $('updateCount').textContent = String(points.length);
+        $('historyCount').textContent = `${points.length} point${points.length === 1 ? '' : 's'} recorded`;
+        $('mapHint').textContent = `Updated at ${timeText(point.time)} · Accuracy ±${Math.round(point.accuracy || 0)} m`;
+
+        if (map) {
+          const latlng = [point.lat, point.lon];
+          if (!marker) {
+            marker = L.circleMarker(latlng, {
+              radius:9, color:'#e9ffff', weight:3, fillColor:'#19c7dc', fillOpacity:1
+            }).addTo(map).bindPopup('Your current location');
+            map.setView(latlng, 16);
+          } else {
+            marker.setLatLng(latlng);
+          }
+          path.addLatLng(latlng);
+        }
+        renderHistory();
+        $('csvBtn').disabled = $('gpxBtn').disabled = false;
+      }
+
+      function renderHistory() {
+        const box = $('history');
+        box.innerHTML = '';
+        points.slice().reverse().slice(0,8).forEach((p, i) => {
+          const item = document.createElement('div');
+          item.className = 'history-item';
+          const dot = document.createElement('i'); dot.className = 'history-dot';
+          const content = document.createElement('div');
+          const title = document.createElement('b');
+          title.textContent = `${fmt(p.lat,5)}, ${fmt(p.lon,5)}`;
+          const sub = document.createElement('small');
+          sub.textContent = `${timeText(p.time)} · ±${Math.round(p.accuracy || 0)} m`;
+          content.append(title, sub); item.append(dot, content); box.append(item);
+        });
+      }
+
+      function startTracking() {
+        if (!navigator.geolocation) {
+          setStatus(false, 'GPS not supported');
+          alert('This browser does not support Geolocation.');
+          return;
+        }
+        if (!window.isSecureContext) {
+          alert('Browser location requires a secure context. Open LOTAC through http://localhost or HTTPS, not an ordinary insecure network address.');
+        }
+        setStatus(true, 'Waiting for GPS…');
+        watchId = navigator.geolocation.watchPosition(
+          (position) => { setStatus(true, 'Live tracking'); renderPosition(position); },
+          (error) => {
+            const messages = {
+              1:'Location permission denied', 2:'Location unavailable', 3:'GPS request timed out'
+            };
+            setStatus(false, messages[error.code] || 'Location error');
+            alert(`${messages[error.code] || error.message}. Check browser location permission and try again.`);
+            if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+            watchId = null;
+          },
+          { enableHighAccuracy:true, maximumAge:1000, timeout:20000 }
+        );
+      }
+
+      function stopTracking() {
+        if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+        setStatus(false, 'Tracking stopped');
+      }
+
+      function download(name, content, type) {
+        const blob = new Blob([content], {type});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+        URL.revokeObjectURL(url);
+      }
+
+      function exportCSV() {
+        if (!points.length) return;
+        const rows = [['timestamp','latitude','longitude','accuracy_m','speed_kmh','heading_deg','altitude_m']];
+        points.forEach(p => rows.push([
+          p.time.toISOString(), p.lat, p.lon, p.accuracy ?? '', p.speed == null ? '' : p.speed*3.6,
+          p.heading ?? '', p.altitude ?? ''
+        ]));
+        download('lotac-location-history.csv', rows.map(r => r.map(v => `"${String(v).replaceAll('"','""')}"`).join(',')).join('\n'), 'text/csv;charset=utf-8');
+      }
+
+      function exportGPX() {
+        if (!points.length) return;
+        const body = points.map(p => `<trkpt lat="${p.lat}" lon="${p.lon}"><time>${p.time.toISOString()}</time>${Number.isFinite(p.altitude) ? `<ele>${p.altitude}</ele>` : ''}</trkpt>`).join('');
+        const gpx = `<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="LOTAC" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>LOTAC session</name><trkseg>${body}</trkseg></trk></gpx>`;
+        download('lotac-location-history.gpx', gpx, 'application/gpx+xml');
+      }
+
+      startBtn.addEventListener('click', startTracking);
+      stopBtn.addEventListener('click', stopTracking);
+      $('centerBtn').addEventListener('click', () => {
+        if (map && latest) map.setView([latest.lat, latest.lon], Math.max(map.getZoom(), 16));
+        else if (!latest) alert('Start tracking first to get your location.');
+      });
+      $('copyBtn').addEventListener('click', async () => {
+        if (!latest) return alert('No location available yet.');
+        const value = `${latest.lat}, ${latest.lon}`;
+        try { await navigator.clipboard.writeText(value); $('copyBtn').textContent = 'Copied'; setTimeout(() => $('copyBtn').textContent = 'Copy coordinates', 1400); }
+        catch { alert(value); }
+      });
+      $('csvBtn').addEventListener('click', exportCSV);
+      $('gpxBtn').addEventListener('click', exportGPX);
+      initMap();
+      window.addEventListener('beforeunload', stopTracking);
+    })();
+  </script>
+</body>
+</html>
