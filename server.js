@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = __dirname;
-const PORT = 8080;
+const PORT = Number(process.env.PORT) || 8080;
 
 const mimeTypes = {
   '.html': 'text/html; charset=utf-8',
